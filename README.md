@@ -3,6 +3,8 @@
 
 OpsLedger is an e-commerce support operations prototype built to handle policy questions and refund requests across multiple conversation turns. It combines section-aware policy retrieval with a deterministic eligibility engine, controlled database tools, human-in-the-loop confirmation, and adversarial evaluation cases.
 
+**Live demo:** https://opsledger-4hmq.onrender.com/
+
 The central design decision is simple: **the LLM can help interpret a request and phrase a response, but it does not decide refund eligibility or calculate refund amounts.** Those decisions are made by the Python policy engine using order and account data from SQLite.
 
 ## What it does
@@ -105,6 +107,7 @@ The security scenarios also helped drive improvements to how customer notes were
 - Reciprocal Rank Fusion
 - Optional Gemini 2.5 Flash REST API integration
 
+<!--
 ## Run locally
 
 ### 1. Clone the repository
@@ -149,6 +152,7 @@ streamlit run app.py
 ```
 
 No Gemini API key is required to run the core application or the deterministic evaluation suite.
+-->
 
 ## Optional Gemini configuration
 
