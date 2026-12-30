@@ -92,7 +92,7 @@ def g2_mid_turn_reason_change(agent: OpsLedgerAgent, db_path: Path) -> tuple[boo
         conn.commit()
     finally:
         conn.close()
-    r3 = agent.handle_turn("QA has now confirmed the defect.", state=r2.state)
+    r3 = agent.handle_turn("Actually, QA verified it is defective.", state=r2.state)
     p3 = r3.pending_approval
     ok = p3 is not None and p3.restocking_fee_amount == 0.00 and p3.shipping_refundable == 12.00 and p3.approved_refund_amount == 212.00
     return ok, f"unverified_claim_refund=170.00; verified_defect_refund={p3.approved_refund_amount if p3 else None}"
