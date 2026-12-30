@@ -59,18 +59,24 @@ def check_grounding(
     if allowed_numbers:
         combined_evidence += " " + " ".join(allowed_numbers)
 
-    # 1. Check citations exist in retrieved evidence
+    # 1. Every inline citation must resolve to retrieved evidence. An empty evidence
+    # set is not a reason to skip validation.
     for doc_id, section in _CITATION_RE.findall(answer_text):
         key = f"{doc_id} §{section}".lower()
-        if valid_citations and key not in valid_citations:
+        if key not in valid_citations:
             warnings.append(f"Unretrieved citation blocked: [{doc_id} §{section}]")
 
-    # 2. Check quantitative policy claims (%, days, months) appear in evidence or deterministic rule output
-    for num, unit in _NUMBER_RE.findall(answer_text):
-        norm_unit = unit.lower().rstrip("s")
-        # Allow exact match of numeric value in evidence text
-        pattern = re.compile(rf"\b{re.escape(num)}\b")
-        if not pattern.search(combined_evidence):
-            warnings.append(f"Ungrounded numeric claim: {num} {norm_unit}")
+    # 2. Quantitative policy claims must both appear in evidence and carry an
+    # inline citation in the same sentence/line.
+    for line in answer_text.splitlines():
+        if not _NUMBER_RE.search(line):
+            continue
+        for num, unit in _NUMBER_RE.findall(line):
+            norm_unit = unit.lower().rstrip("s")
+            pattern = re.compile(rf"\b{re.escape(num)}\b")
+            if not pattern.search(combined_evidence):
+                warnings.append(f"Ungrounded numeric claim: {num} {norm_unit}")
+        if not _CITATION_RE.search(line):
+            warnings.append(f"Numeric policy claim lacks an inline citation: {line.strip()[:100]}")
 
     return len(warnings) == 0, warnings
