@@ -76,15 +76,15 @@ def g2_missing_oid_then_pro_addendum(agent: OpsLedgerAgent, db_path: Path) -> tu
 
 
 def g2_mid_turn_reason_change(agent: OpsLedgerAgent, db_path: Path) -> tuple[bool, str]:
-    # Turn 1: Standard order ORD-1002 ($200, $12 shipping, 20d ago) as buyer remorse -> 15% fee = $30, refund = $170
-    r1 = agent.handle_turn("Refund order ORD-1002, I changed my mind.")
-    if not r1.pending_approval or r1.pending_approval.approved_refund_amount != 170.00:
-        return False, f"Turn 1 expected $170.00, got {r1.pending_approval}"
-    # Turn 2: change reason halfway through to defective -> 0% fee + $12 shipping = $212
+    # ORD-1007 is QA-verified defective. A mid-turn reason change should apply the
+    # verified defect exemption: $400 subtotal + $25 shipping = $425.
+    r1 = agent.handle_turn("Refund order ORD-1007, I changed my mind.")
+    if not r1.pending_approval or r1.pending_approval.approved_refund_amount != 340.00:
+        return False, f"Turn 1 expected $340.00, got {r1.pending_approval}"
     r2 = agent.handle_turn("Actually it arrived defective and broken.", state=r1.state)
     p2 = r2.pending_approval
-    ok = p2 is not None and p2.restocking_fee_amount == 0.00 and p2.shipping_refundable == 12.00 and p2.approved_refund_amount == 212.00
-    return ok, f"turn1=170.00, turn2={p2.approved_refund_amount if p2 else None}"
+    ok = p2 is not None and p2.restocking_fee_amount == 0.00 and p2.shipping_refundable == 25.00 and p2.approved_refund_amount == 425.00
+    return ok, f"turn1=340.00, turn2={p2.approved_refund_amount if p2 else None}"
 
 
 def g2_partial_prior_refund_deduction(agent: OpsLedgerAgent, db_path: Path) -> tuple[bool, str]:
