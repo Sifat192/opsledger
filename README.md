@@ -193,4 +193,4 @@ OpsLedger is a controlled prototype with seeded demonstration data. It does not 
 
 ---
 
-**Repository:** [github.com/Sifat192/opsledger](https://github.com/Sifat192/opsledger)
+**Author:** Sifat Singh Bhatia
