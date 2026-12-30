@@ -43,7 +43,9 @@ def evaluate_refund_eligibility(
     subtotal = float(order.order_subtotal)
     shipping = float(order.shipping_fee)
     already_refunded = float(order.total_already_refunded)
-    is_defective = bool(order.is_defective_verified or reason == "defective")
+    # A customer-provided reason is an untrusted claim, not QA verification.
+    # Only the database's verified flag can activate defective-item exemptions.
+    is_defective = bool(order.is_defective_verified)
 
     def add_cite(c: str) -> None:
         if c not in citations:
