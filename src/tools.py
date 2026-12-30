@@ -194,6 +194,53 @@ def refund_executor(
             message=f"Order `{oid}` not found; cannot execute refund.",
         )
 
+    # Recompute eligibility from the authoritative database immediately before
+    # execution. Never trust amounts carried by a UI/session approval payload.
+    current_eligibility = evaluate_refund_eligibility(order=order, reason=inp.reason)
+    if not current_eligibility.eligible or current_eligibility.requires_escalation:
+        esc_id = f"ESC-{uuid.uuid4().hex[:8].upper()}"
+        create_escalation(
+            esc_id,
+            oid,
+            "EXECUTION_REVALIDATION_FAILED",
+            "Refund eligibility changed or is no longer satisfied at execution time.",
+            {"decision": current_eligibility.model_dump()},
+            db_path=db_path,
+        )
+        return RefundExecutionResult(
+            status="ESCALATED",
+            order_id=oid,
+            idempotency_key=inp.idempotency_key,
+            message=f"Refund was stopped because current eligibility no longer permits execution. Escalated as `{esc_id}`.",
+        )
+
+    expected_values = (
+        (inp.amount, current_eligibility.approved_refund_amount, "refund amount"),
+        (inp.restocking_fee, current_eligibility.restocking_fee_amount, "restocking fee"),
+        (inp.shipping_refunded, current_eligibility.shipping_refundable, "shipping refund"),
+    )
+    mismatches = [
+        {"field": label, "submitted": round(submitted, 2), "expected": round(expected, 2)}
+        for submitted, expected, label in expected_values
+        if abs(round(submitted, 2) - round(expected, 2)) > 0.01
+    ]
+    if mismatches:
+        esc_id = f"ESC-{uuid.uuid4().hex[:8].upper()}"
+        create_escalation(
+            esc_id,
+            oid,
+            "REFUND_INPUT_MISMATCH",
+            "Submitted refund values did not match deterministic backend calculations.",
+            {"mismatches": mismatches},
+            db_path=db_path,
+        )
+        return RefundExecutionResult(
+            status="ESCALATED",
+            order_id=oid,
+            idempotency_key=inp.idempotency_key,
+            message=f"Refund values failed deterministic revalidation and were blocked. Escalated as `{esc_id}`.",
+        )
+
     if inp.amount > order.remaining_refundable_total + 0.01:
         esc_id = f"ESC-{uuid.uuid4().hex[:8].upper()}"
         create_escalation(
