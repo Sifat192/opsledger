@@ -20,24 +20,7 @@ The central design decision is simple: **the LLM can help interpret a request an
 
 ## Architecture
 
-```mermaid
-flowchart TD
-    A[Customer message] --> B[Streamlit interface]
-    B --> C[Multi-turn agent]
-    C --> D{Request type}
-    D -->|Policy question| E[Hybrid policy retriever]
-    E --> F[Retrieved policy sections]
-    F --> G[Grounding check]
-    D -->|Refund request| H[Order lookup]
-    H --> I[Deterministic eligibility engine]
-    I --> J[Refund calculation and rule trace]
-    J --> K[Human approval dialog]
-    K --> L[Refund executor]
-    L --> M[(SQLite database)]
-    L --> N[Audit log / escalation]
-    G --> O[Customer response]
-    M --> O
-```
+[![Architecture diagram of sifat192/opsledger](https://gitdiagram.com/sifat192/opsledger/diagram.png)](https://gitdiagram.com/sifat192/opsledger?utm_source=readme&utm_medium=picture)
 
 ### Main components
 
