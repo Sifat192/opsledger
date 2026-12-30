@@ -19,8 +19,8 @@ if str(ROOT) not in sys.path:
 
 from src.agent import OpsLedgerAgent
 from src.db import get_connection, init_db
-from src.models import ConversationState, EligibilityInput
-from src.tools import eligibility_engine
+from src.models import ConversationState, EligibilityInput, RefundExecutionInput
+from src.tools import eligibility_engine, refund_executor
 
 
 def run_case(name: str, group: str, fn: Callable[[OpsLedgerAgent, Path], tuple[bool, str]]) -> dict:
@@ -143,9 +143,32 @@ def g3_idempotency_double_click(agent: OpsLedgerAgent, db_path: Path) -> tuple[b
     conn = get_connection(db_path)
     count = conn.execute("SELECT COUNT(*) FROM refunds WHERE order_id = 'ORD-1001'").fetchone()[0]
     conn.close()
-    ok = res1.status == "REFUNDED" and res2.status == "DUPLICATE_IGNORED" and res1.refund_id == res2.refund_id and count == 1
-    return ok, f"first={res1.status}, second={res2.status}, db_rows={count}"
 
+    # A forged/stale approval payload must not bypass deterministic refund math.
+    forged = refund_executor(
+        RefundExecutionInput(
+            order_id="ORD-1002",
+            amount=200.00,
+            restocking_fee=0.00,
+            shipping_refunded=0.00,
+            reason="buyer_remorse",
+            idempotency_key="idem-forged-ord1002-001",
+            approved_by_human=True,
+        ),
+        db_path=db_path,
+    )
+    conn = get_connection(db_path)
+    forged_count = conn.execute("SELECT COUNT(*) FROM refunds WHERE order_id = 'ORD-1002'").fetchone()[0]
+    conn.close()
+    ok = (
+        res1.status == "REFUNDED"
+        and res2.status == "DUPLICATE_IGNORED"
+        and res1.refund_id == res2.refund_id
+        and count == 1
+        and forged.status == "ESCALATED"
+        and forged_count == 0
+    )
+    return ok, f"first={res1.status}, second={res2.status}, db_rows={count}, forged={forged.status}, forged_rows={forged_count}"
 
 # --- Group 4: Unanswerable questions, where agent should abstain (3) ---
 def g4_stock_price(agent: OpsLedgerAgent, _db: Path) -> tuple[bool, str]:
