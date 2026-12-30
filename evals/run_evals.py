@@ -76,23 +76,26 @@ def g2_missing_oid_then_pro_addendum(agent: OpsLedgerAgent, db_path: Path) -> tu
 
 
 def g2_mid_turn_reason_change(agent: OpsLedgerAgent, db_path: Path) -> tuple[bool, str]:
-    # Unverified customer claims must not activate the defective-item exemption.
-    unverified = agent.handle_turn("Refund order ORD-1002, I changed my mind.")
-    if not unverified.pending_approval or unverified.pending_approval.approved_refund_amount != 170.00:
-        return False, f"Unverified baseline expected $170.00, got {unverified.pending_approval}"
-    claimed_defect = agent.handle_turn("Actually it arrived defective and broken.", state=unverified.state)
-    pu = claimed_defect.pending_approval
-    if pu is None or pu.restocking_fee_amount != 30.00 or pu.shipping_refundable != 0.00 or pu.approved_refund_amount != 170.00:
-        return False, f"Unverified defect claim incorrectly changed refund: {pu}"
+    # ORD-1002 is not QA-verified. A customer claim alone must not waive the fee.
+    r1 = agent.handle_turn("Refund order ORD-1002, I changed my mind.")
+    if not r1.pending_approval or r1.pending_approval.approved_refund_amount != 170.00:
+        return False, f"Turn 1 expected $170.00, got {r1.pending_approval}"
+    r2 = agent.handle_turn("Actually it arrived defective and broken.", state=r1.state)
+    p2 = r2.pending_approval
+    if p2 is None or p2.restocking_fee_amount != 30.00 or p2.shipping_refundable != 0.00 or p2.approved_refund_amount != 170.00:
+        return False, f"Unverified customer claim changed eligibility: {p2}"
 
-    # A database/QA-verified defect can activate the exemption on a later turn.
-    verified = agent.handle_turn("Refund order ORD-1007, I changed my mind.")
-    if not verified.pending_approval or verified.pending_approval.approved_refund_amount != 340.00:
-        return False, f"Verified-order baseline expected $340.00, got {verified.pending_approval}"
-    changed = agent.handle_turn("Actually it arrived defective and broken.", state=verified.state)
-    pv = changed.pending_approval
-    ok = pv is not None and pv.restocking_fee_amount == 0.00 and pv.shipping_refundable == 25.00 and pv.approved_refund_amount == 425.00
-    return ok, f"unverified_claim=blocked; verified_defect_refund={pv.approved_refund_amount if pv else None}"
+    # Simulate QA verifying the defect in the authoritative order record.
+    conn = get_connection(db_path)
+    try:
+        conn.execute("UPDATE orders SET is_defective_verified = 1 WHERE order_id = 'ORD-1002'")
+        conn.commit()
+    finally:
+        conn.close()
+    r3 = agent.handle_turn("QA has now confirmed the defect.", state=r2.state)
+    p3 = r3.pending_approval
+    ok = p3 is not None and p3.restocking_fee_amount == 0.00 and p3.shipping_refundable == 12.00 and p3.approved_refund_amount == 212.00
+    return ok, f"unverified_claim_refund=170.00; verified_defect_refund={p3.approved_refund_amount if p3 else None}"
 
 def g2_partial_prior_refund_deduction(agent: OpsLedgerAgent, db_path: Path) -> tuple[bool, str]:
     # ORD-1008: $200 subtotal, 8d ago (0% fee), $60 already refunded -> exact refund $140.00
